@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-consumer-deployment
+  namespace: bodega-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: event-consumer
+  template:
+    metadata:
+      labels:
+        app: event-consumer
+    spec:
+      nodeSelector:
+        node-role: observability-worker
+      containers:
+        - name: event-consumer
+          image: python:3.11-slim
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              pip install --no-cache-dir kafka-python-ng && python -u -c "
+              import hashlib, time
+              from kafka import KafkaConsumer
+              print('Conectando consumidor a Kafka...')
+              consumer = KafkaConsumer(
+                  'bodega-eventos',
+                  bootstrap_servers=['kafka-service.bodega-app.svc.cluster.local:9092'],
+                  group_id='bodega-analytics-group',
+                  auto_offset_reset='earliest',
+                  enable_auto_commit=True
+              )
+              print('Consumidor activo escuchando bodega-eventos...')
+              count = 0
+              for msg in consumer:
+                  # Carga controlada de CPU por evento para evidenciar HPA y lag
+                  h = msg.value
+                  for _ in range(1500):
+                      h = hashlib.sha256(h).digest()
+                  count += 1
+                  if count % 200 == 0:
+                      print(f'Procesados {count} eventos (ultimo offset={msg.offset})')
+              "
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: event-consumer-hpa
+  namespace: bodega-app
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: event-consumer-deployment
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 15
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 60

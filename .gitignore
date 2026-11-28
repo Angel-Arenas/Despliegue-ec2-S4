@@ -1,0 +1,14 @@
+# Terraform binaries, state and private keys
+**/.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+crash.log
+*.tfvars
+terraform/keys/*
+!terraform/keys/.gitkeep
+*.pem
+
+# OS / Editor
+.DS_Store
+Thumbs.db
