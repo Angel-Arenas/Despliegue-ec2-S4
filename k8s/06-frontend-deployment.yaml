@@ -17,7 +17,7 @@ spec:
         node-role: frontend-worker
       containers:
       - name: react-nginx
-        image: jazett/projectoreact-prueba:latest
+        image: jazett/frontend-funcional-s4
         ports:
         - containerPort: 80
         envFrom:

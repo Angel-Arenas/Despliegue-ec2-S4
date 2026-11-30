@@ -30,7 +30,7 @@ spec:
           command: ["sh", "-c", "until nc -z -w 3 $MONGO_HOST $MONGO_PORT; do echo 'Esperando MongoDB...'; sleep 3; done"]
       containers:
         - name: spring-backend
-          image: jazett/bodega-backend-poliglota:latest
+          image: jazett/backend-funcional-s4
           ports:
             - containerPort: 8085
           envFrom:
