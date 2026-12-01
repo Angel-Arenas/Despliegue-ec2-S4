@@ -16,8 +16,45 @@ if [ -z "$RDS_ENDPOINT" ] || [ -z "$MONGO_IP" ]; then
   exit 1
 fi
 
-echo "=== 1. Verificando nodos de K3s ==="
-kubectl get nodes -o wide
+echo "=== 1. Esperando y verificando nodos de K3s (5/5 Ready) ==="
+EXPECTED_NODES=5
+REQUIRED_ROLES="frontend-worker backend-worker backend-ba-worker observability-worker"
+CLUSTER_READY=0
+
+for attempt in $(seq 1 60); do
+  NODES_OUT="$(kubectl get nodes --no-headers 2>/dev/null || true)"
+  TOTAL_NODES="$(printf '%s\n' "$NODES_OUT" | awk 'NF { count++ } END { print count+0 }')"
+  READY_NODES="$(printf '%s\n' "$NODES_OUT" | awk '$2 == "Ready" { count++ } END { print count+0 }')"
+
+  MISSING_ROLES=""
+  for role in $REQUIRED_ROLES; do
+    ROLE_READY="$(kubectl get nodes -l "node-role=$role" --no-headers 2>/dev/null | awk '$2 == "Ready" { count++ } END { print count+0 }')"
+    if [ "$ROLE_READY" -lt 1 ]; then
+      MISSING_ROLES="$MISSING_ROLES $role"
+    fi
+  done
+
+  if [ "$TOTAL_NODES" -eq "$EXPECTED_NODES" ] && [ "$READY_NODES" -eq "$EXPECTED_NODES" ] && [ -z "$MISSING_ROLES" ]; then
+    CLUSTER_READY=1
+    break
+  fi
+
+  echo "[$attempt/60] Nodos Ready: $READY_NODES/$EXPECTED_NODES | Roles faltantes:${MISSING_ROLES:- ninguno}. Esperando 10s..."
+  sleep 10
+done
+
+if [ "$CLUSTER_READY" -ne 1 ]; then
+  echo "[ERROR] No se conectaron todos los nodos al master ($READY_NODES/$EXPECTED_NODES). Roles faltantes:$MISSING_ROLES" >&2
+  kubectl get nodes -o wide --show-labels
+  exit 1
+fi
+
+echo "============================================================"
+echo "[OK] Todos los nodos conectados al master ($READY_NODES/$EXPECTED_NODES Ready)."
+echo "[OK] Roles verificados: $REQUIRED_ROLES"
+echo "[OK] Iniciando despliegue..."
+echo "============================================================"
+kubectl get nodes -o wide --show-labels
 
 echo "=== 2. Esperando a MongoDB ($MONGO_IP:27017) e inicializando colecciones ==="
 until (echo > /dev/tcp/$MONGO_IP/27017) >/dev/null 2>&1; do
@@ -67,5 +104,10 @@ kubectl apply -f "$K8S_DIR/14-backend-ba-service.yaml"
 kubectl apply -f "$K8S_DIR/06-frontend-deployment.yaml"
 kubectl apply -f "$K8S_DIR/07-frontend-service.yaml"
 
-echo "=== 6. Estado final de los Pods ==="
+echo "=== 6. Esperando disponibilidad de Deployments y estado final ==="
+for dep in backend-deployment backend-ba-deployment frontend-deployment; do
+  kubectl rollout status "deployment/$dep" -n bodega-app --timeout=300s
+done
+
 kubectl get pods -n bodega-app -o wide
+echo "[OK] Despliegue completado: todos los pods estan Running."

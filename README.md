@@ -99,6 +99,8 @@ Al confirmar con `yes`, Terraform entrega las salidas necesarias para el desplie
 * `rds_endpoint`: Endpoint privado de Amazon RDS SQL Server.
 * `frontend_url`: URL pública del aplicativo (`http://<master_public_ip>:30080`).
 
+Terraform espera por SSH a que cloud-init termine sin errores en el Master y los Workers, y verifica que K3s esté activo y que los cinco nodos estén `Ready`. Por ello, el equipo que ejecuta Terraform debe poder conectarse por SSH a las IP públicas de las instancias usando las llaves generadas.
+
 [Insertar captura de pantalla: Salida de `terraform apply` mostrando los Outputs]
 
 ---

@@ -13,6 +13,11 @@ variable "k3s_token" {
   sensitive   = true
 }
 
+variable "k3s_version" {
+  description = "Version fija de K3s para master y workers (evita incompatibilidades)"
+  default     = "v1.37.2+k3s1"
+}
+
 variable "rds_username" {
   default = "adminsql"
 }
